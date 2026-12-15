@@ -38,37 +38,41 @@ runs:
         tar -xzf "$dir/$archive" -C "$dir" trivy
         echo "$dir" >> "$GITHUB_PATH"
 
-    # Never fails on findings. Also downloads the vulnerability database,
-    # which is not cached: every run uses a fresh database.
-    - name: Scan image (SARIF report)
-      id: sarif
-      shell: bash
-      env:
-        IMAGE_ARCHIVE: ${{ inputs.image-archive }}
-        IGNORE_FILE: ${{ inputs.ignore-file }}
-      run: |
-        set -euo pipefail
-        trivy image --input "$IMAGE_ARCHIVE" \
-          --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-          --ignorefile "$IGNORE_FILE" \
-          --format sarif --output "${RUNNER_TEMP}/trivy.sarif"
-
-    # Exit code 10 means findings. Any other non-zero code is a scanner error.
-    # Both stop the release.
-    - name: Check for fixable HIGH and CRITICAL CVEs
+    # Scans once to JSON. The table and the SARIF report are converted from it.
+    # Downloads the vulnerability database, which is not cached: every run
+    # uses a fresh database. Exit code 10 means findings. Any other non-zero
+    # code is a scanner error. Both stop the release, in the next step.
+    - name: Scan image
+      id: scan
       shell: bash
       env:
         IMAGE_ARCHIVE: ${{ inputs.image-archive }}
         IGNORE_FILE: ${{ inputs.ignore-file }}
       run: |
         set -uo pipefail
-        report="${RUNNER_TEMP}/trivy.txt"
-        trivy image --input "$IMAGE_ARCHIVE" --skip-db-update \
+        trivy image --input "$IMAGE_ARCHIVE" \
           --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
           --ignorefile "$IGNORE_FILE" \
-          --format table --output "$report" --exit-code 10
-        status=$?
-        [ -f "$report" ] && cat "$report"
+          --format json --output "${RUNNER_TEMP}/trivy.json" --exit-code 10
+        echo "status=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Check for fixable HIGH and CRITICAL CVEs
+      shell: bash
+      env:
+        SCAN_STATUS: ${{ steps.scan.outputs.status }}
+        IGNORE_FILE: ${{ inputs.ignore-file }}
+      run: |
+        set -uo pipefail
+        status="$SCAN_STATUS"
+        report="${RUNNER_TEMP}/trivy.txt"
+        if [ "$status" = 0 ] || [ "$status" = 10 ]; then
+          trivy convert "${RUNNER_TEMP}/trivy.json" --quiet \
+            --scanners vuln --severity HIGH,CRITICAL --table-mode summary,detailed \
+            --format table --output "$report" || status=1
+          trivy convert "${RUNNER_TEMP}/trivy.json" --quiet \
+            --format sarif --output "${RUNNER_TEMP}/trivy.sarif" || status=1
+          [ -f "$report" ] && cat "$report"
+        fi
 
         {
           case "$status" in
@@ -94,7 +98,7 @@ runs:
       if: >-
         always()
         && inputs.upload-sarif == 'true'
-        && steps.sarif.outcome == 'success'
+        && (steps.scan.outputs.status == '0' || steps.scan.outputs.status == '10')
         && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
