@@ -38,8 +38,11 @@ jobs:
           path: ./nupkg
 
   docker:
-    name: Build Docker image
+    name: Build & scan Docker image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v6
 
@@ -51,8 +54,13 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
-          push: false
           tags: idempotency-service:ci
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+
+      - name: Scan service image
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-archive: ${{ runner.temp }}/image.tar
 
   helm:
     name: Lint Helm chart
