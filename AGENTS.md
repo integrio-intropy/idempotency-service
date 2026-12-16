@@ -11,9 +11,11 @@ An ASP.NET Core service (.NET 10) that tells integration components whether to p
 - `charts/idempotency-service/`: Helm chart
 - `api/openapi.yaml`: OpenAPI spec
 - `local/`: `docker compose` setup for local development
-- `.github/workflows/`: CI (`ci.yml`) and release (`release.yml`)
+- `.github/workflows/`: CI (`ci.yml`), release (`release.yml`) and auto-release (`auto-release.yml`)
+- `.github/scripts/auto-release-check.sh`: decides whether `main` gets an automatic patch release
 - `.github/actions/trivy-scan/`: the CVE scan, shared by CI and release
 - `.trivyignore.yaml`: CVEs the scan skips for now
+- `renovate.json`: Renovate configuration
 
 ## Commands
 
@@ -33,9 +35,16 @@ docker build -t idempotency-service:local .   # build the image
 
 ## Releases
 
-Only admins release, by pushing a version tag. **Agents never create, push or delete tags, and never create GitHub releases.** See [Releasing](README.md#releasing) for the process.
+Admins release by pushing a version tag. The auto-release workflow also pushes patch tags, but only when every commit since the last release is a Renovate update that is safe to ship. **Agents never create, push or delete tags, and never create GitHub releases.** See [Releasing](README.md#releasing) and [Automatic patch releases](README.md#automatic-patch-releases).
 
 The release workflow creates the GitHub release itself as its last step. Using "Publish release" in the GitHub UI does not start a release.
+
+## Dependency updates
+
+Renovate opens dependency PRs. See [Dependency updates](README.md#dependency-updates).
+
+- The commit type of a Renovate update decides whether it is released automatically: `fix(deps)` ships, `chore(deps)` and `ci(deps)` do not, and anything else needs an admin. If you change `renovate.json`, keep that mapping, and keep `.github/scripts/auto-release-check.sh` in step with it.
+- Test the auto-release script against a throwaway repo before you change it. A wrong decision publishes a release.
 
 ## CVE scan
 
