@@ -35,7 +35,7 @@ docker build -t idempotency-service:local .   # build the image
 
 ## Releases
 
-Admins release by pushing a version tag. The auto-release workflow also pushes patch tags, but only when every commit since the last release is a Renovate update that is safe to ship. **Agents never create, push or delete tags, and never create GitHub releases.** See [Releasing](README.md#releasing) and [Automatic patch releases](README.md#automatic-patch-releases).
+Admins release by pushing a version tag. The auto-release workflow also pushes patch tags, but only when every commit since the last release is a Renovate update. Our own commits always need an admin release. **Agents never create, push or delete tags, and never create GitHub releases.** See [Releasing](README.md#releasing) and [Automatic patch releases](README.md#automatic-patch-releases).
 
 The release workflow creates the GitHub release itself as its last step. Using "Publish release" in the GitHub UI does not start a release.
 
@@ -43,7 +43,9 @@ The release workflow creates the GitHub release itself as its last step. Using "
 
 Renovate opens dependency PRs. See [Dependency updates](README.md#dependency-updates).
 
-- The commit type of a Renovate update decides whether it is released automatically: `fix(deps)` ships, `chore(deps)` and `ci(deps)` do not, and anything else needs an admin. If you change `renovate.json`, keep that mapping, and keep `.github/scripts/auto-release-check.sh` in step with it.
+- Every Renovate update that ships is `fix(deps)`, also minor and major ones: the type describes our change, not the size of the dependency's version jump. The exception is a major in the client's dependencies, `fix(deps)!`, because it breaks apps that use the client. `chore(deps)` and `ci(deps)` do not ship. If you change `renovate.json`, keep that mapping, and keep `.github/scripts/auto-release-check.sh` in step with it.
+- If you push a fix to a Renovate PR, the squash commit gets your `Co-authored-by` line and the next release needs an admin. That is intended.
+- `.github/scripts/auto-release-check.sh` and `.github/workflows/auto-release.yml` are copied to business-incident-service and message-resender. Keep the copies in sync.
 - Test the auto-release script against a throwaway repo before you change it. A wrong decision publishes a release.
 
 ## CVE scan
